@@ -15,9 +15,6 @@ interface BackupFileDao {
     @Query("SELECT * FROM backup_file ORDER BY exported_at DESC")
     fun observeAll(): Flow<List<BackupFile>>
 
-    @Query("SELECT * FROM backup_file WHERE backup_id = :backupId")
-    suspend fun findById(backupId: Long): BackupFile?
-
     @Query("DELETE FROM backup_file WHERE backup_id = :backupId")
     suspend fun deleteById(backupId: Long)
 }

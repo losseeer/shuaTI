@@ -5,11 +5,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-/**
- * 一次导入形成的题库。
- * source_file_name 用于重复导入识别（REQ-001 AC-003），
- * schema_version 对应题库格式版本边界。
- */
+/** 一次导入形成的题库；source_file_name 用于重复导入识别（AC-003）。 */
 @Entity(
     tableName = "question_bank",
     indices = [Index(value = ["source_file_name"])],

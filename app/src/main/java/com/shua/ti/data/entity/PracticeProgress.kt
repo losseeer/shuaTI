@@ -5,10 +5,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.PrimaryKey
 
-/**
- * 每个题库的断点位置与已完成轮次数（REQ-003）。
- * 一个题库一条，重复交卷不新增记录（AC-004）。
- */
+/** 每个题库的断点与已完成轮次，一库一条（AC-004）。 */
 @Entity(
     tableName = "practice_progress",
     foreignKeys = [

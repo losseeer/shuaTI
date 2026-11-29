@@ -5,12 +5,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 
-/**
- * 被用户手工移出错题集的题（管理页操作）。
- * 错题集由作答记录推导，推导时排除本表条目；
- * 没有这张表，被移出的题会在下次答错时重新回到错题集。
- * 题库删除时随外键级联清除。
- */
+/** 手工移出错题集的题；推导时排除，否则再答错会重新入集。 */
 @Entity(
     tableName = "excluded_question",
     primaryKeys = ["bank_id", "question_id"],

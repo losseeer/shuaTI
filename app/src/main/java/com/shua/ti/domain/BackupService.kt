@@ -19,9 +19,6 @@ import com.shua.ti.data.entity.QuestionBank
 
 enum class BackupErrorCode {
     NO_DATA,
-    FILE_EXISTS,
-    WRITE_FAILED,
-    REPEATED_EXPORT,
     RESTORE_PARSE_FAILED,
 }
 
@@ -53,15 +50,7 @@ sealed interface RestoreResult {
     ) : RestoreResult
 }
 
-/**
- * IF-004 的落地实现。
- *
- * 按 v0.2 决策：导出后不做程序内建校验，只在成功信息里给出
- * 「可导入这个备份验证是否可还原」的提示；还原直接按结构解析。
- *
- * 还原不覆盖现有数据：每个备份里的题库都作为新题库插入，
- * 重名时加「(还原)」后缀。这样用户为验证而导入时不会破坏当前题库。
- */
+/** 导出不内建校验；还原总是新增题库且重名加「(还原)」，不覆盖现有数据。 */
 class BackupService(
     private val db: AppDatabase,
     private val bankDao: QuestionBankDao,
@@ -80,14 +69,15 @@ class BackupService(
             return ExportResult.Failure(BackupErrorCode.NO_DATA, "暂无可导出数据，不生成文件")
         }
 
+        val favoriteIds = favoriteDao.findAllIds().toSet()
+        val allExclusions = excludedQuestionDao.findAll()
         val backupBanks = banks.map { bank ->
             val questions = questionDao.page(bank.bankId, Int.MAX_VALUE, 0)
             val progress = progressDao.find(bank.bankId)
             val records = answerRecordDao.findAllByBank(bank.bankId)
             val idToPosition = questions.associate { it.questionId to it.position }
-            val favoriteIds = favoriteDao.findAllIds().toSet()
             val favorites = questions.filter { it.questionId in favoriteIds }.map { it.position }
-            val exclusions = excludedQuestionDao.findAll()
+            val exclusions = allExclusions
                 .filter { it.bankId == bank.bankId }
                 .mapNotNull { ex -> idToPosition[ex.questionId] }
             BackupBank(
@@ -210,7 +200,7 @@ class BackupService(
                                 AnswerRecord(
                                     bankId = bankId,
                                     roundNo = r.roundNo,
-                                    questionId = idMap[r.position] ?: 0L,
+                                    questionId = idMap.getValue(r.position),
                                     chosenOption = r.chosenOption,
                                     isCorrect = r.isCorrect,
                                     answeredAt = r.answeredAt,

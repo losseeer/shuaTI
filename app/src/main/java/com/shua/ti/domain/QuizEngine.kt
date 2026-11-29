@@ -12,19 +12,12 @@ import com.shua.ti.data.entity.Question
 
 enum class QuizErrorCode {
     EMPTY_BANK,
-    INSUFFICIENT_QUESTIONS,
-    UNANSWERED_CONFIRM,
     DOUBLE_SUBMIT,
     WRITE_FAILED,
     BANK_DELETED,
 }
 
-/**
- * 轮次类型。
- * NORMAL：按顺序队列出题，交卷推进 next_round_start。
- * SPECIAL：错题与收藏合集轮；REPLAY：整轮重刷。两类不推进顺序进度，
- * 但轮次号照常递增、记录照常写入回看。
- */
+/** 轮次类型；SPECIAL/REPLAY 不推进顺序进度，但轮次号与记录照常。 */
 enum class RoundKind { NORMAL, SPECIAL, REPLAY }
 
 sealed interface RoundStart {
@@ -52,22 +45,13 @@ sealed interface SubmitResult {
         val size: Int,
         val rows: List<GradedRow>,
         val nextRoundStart: Int,
-        /** 与轮次类型一致，界面可据此展示轮次标签。 */
         val roundKind: RoundKind = RoundKind.NORMAL,
     ) : SubmitResult
 
     data class Failed(val code: QuizErrorCode, val message: String) : SubmitResult
 }
 
-/**
- * IF-002 / IF-003 的落地实现。
- *
- * 关键约束：
- * - 一轮一存：交卷判分完成后才写 AnswerRecord 与 PracticeProgress（REQ-003）。
- * - 同一轮重复交卷不产生第二条记录（AC-004），依靠唯一索引 + REPLACE。
- * - 有未作答时不直接判分，先返回 NeedConfirm（REQ-002 AC-004）。
- * - 写入异常暴露为 WRITE_FAILED，不静默吞掉（REQ-003 AC-006）。
- */
+/** 一轮一存、重复交卷幂等、未作答先确认、写入失败不静默（IF-002/IF-003）。 */
 class QuizEngine(
     private val db: AppDatabase,
     private val bankDao: QuestionBankDao,
@@ -78,8 +62,9 @@ class QuizEngine(
 ) {
 
     suspend fun startRound(bankId: Long, requestedSize: Int): RoundStart {
-        val bank = bankDao.findById(bankId)
-            ?: return RoundStart.Failed(QuizErrorCode.EMPTY_BANK, "题库不存在或已删除")
+        if (bankDao.findById(bankId) == null) {
+            return RoundStart.Failed(QuizErrorCode.EMPTY_BANK, "题库不存在或已删除")
+        }
 
         val count = questionDao.countByBank(bankId)
         if (count == 0) {
@@ -105,17 +90,14 @@ class QuizEngine(
         )
     }
 
-    /**
-     * 以给定题目集合开一轮：错题与收藏合集（SPECIAL）或整轮重刷（REPLAY）。
-     * 轮次号照常递增；顺序进度由交卷时按类型决定是否推进。
-     */
+    /** 按给定题目集合开轮；顺序进度是否推进由交卷时的类型决定。 */
     suspend fun startRoundFromQuestions(
         bankId: Long,
         questions: List<Question>,
-        kind: RoundKind,
     ): RoundStart {
-        val bank = bankDao.findById(bankId)
-            ?: return RoundStart.Failed(QuizErrorCode.EMPTY_BANK, "题库不存在或已删除")
+        if (bankDao.findById(bankId) == null) {
+            return RoundStart.Failed(QuizErrorCode.EMPTY_BANK, "题库不存在或已删除")
+        }
         if (questions.isEmpty()) {
             return RoundStart.Failed(QuizErrorCode.EMPTY_BANK, "没有可刷的题")
         }
@@ -201,10 +183,7 @@ class QuizEngine(
         }
     }
 
-    /**
-     * 删除题库时一并清除进度与答题记录（REQ-003 AC-005）。
-     * 外键已设 CASCADE，这里显式删一次以保证语义清晰。
-     */
+    /** 删除题库并显式清记录与进度；外键已 CASCADE，保留显式删除以表达语义。 */
     suspend fun deleteBank(bankId: Long) {
         db.withTransaction {
             answerRecordDao.deleteByBank(bankId)

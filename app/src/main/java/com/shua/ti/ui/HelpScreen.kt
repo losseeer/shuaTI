@@ -26,9 +26,7 @@ import androidx.compose.ui.unit.dp
 
 private const val USAGE_URL = "https://github.com/losseeer/shuaTI/blob/main/USAGE.md"
 
-/**
- * 复制给用户自己改的题库模板，只保留最小结构。
- */
+/** 复制给用户自己改的题库模板，只保留最小结构。 */
 private val QUESTION_TEMPLATE = """
 {
   "questions": [
@@ -58,7 +56,6 @@ fun HelpScreen(onBack: () -> Unit, onNotify: (String) -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("‹ 返回") }
-            Spacer(Modifier.height(0.dp))
             Text("使用说明", style = MaterialTheme.typography.titleLarge)
         }
 

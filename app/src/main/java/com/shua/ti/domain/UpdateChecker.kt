@@ -5,7 +5,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.net.HttpURLConnection
@@ -23,14 +22,7 @@ sealed interface UpdateResult {
     data class Failed(val message: String) : UpdateResult
 }
 
-/**
- * 检查 GitHub Releases 是否有新版本。
- *
- * 只做一次手动触发的请求（设置页按钮），不在启动时静默联网：
- * 应用「无后台网络请求」的定位不变。
- *
- * [fetch] 可注入，便于单测用固定 JSON 覆盖解析与版本比较。
- */
+/** 检查 GitHub Releases；仅手动触发、不启动时联网；[fetch] 可注入便于单测。 */
 object UpdateChecker {
 
     private const val API_URL = "https://api.github.com/repos/losseeer/shuaTI/releases/latest"
@@ -85,11 +77,7 @@ object UpdateChecker {
         return Release(tagName = tag, notes = notes, apkUrl = apkUrl)
     }
 
-    /**
-     * 把 GitHub release 的 Markdown 说明转成纯文本编号列表：
-     * 去掉标题符号与列表符号、粗体/代码标记，条目按 1. 2. 排列。
-     * 标题行保留为不带编号的文本行，用于分组。
-     */
+    /** Markdown 说明转纯文本编号列表：去掉标记，条目标号，标题行保留但不编号。 */
     fun formatReleaseNotes(body: String): String {
         val out = mutableListOf<String>()
         var index = 0
@@ -122,10 +110,7 @@ object UpdateChecker {
         .replace(Regex("\\[([^]]+)]\\([^)]*\\)"), "$1")
         .trim()
 
-    /**
-     * 语义化版本比较：忽略前导 v 与 -rc 之类后缀，只比数字段。
-     * @return 正数表示 a 更新，0 相同，负数表示 b 更新。
-     */
+    /** 版本比较：忽略 v 前缀与 -rc 后缀，只比数字段。 */
     fun compareVersions(a: String, b: String): Int {
         fun parts(v: String): List<Int> =
             v.trim().removePrefix("v").substringBefore('-')

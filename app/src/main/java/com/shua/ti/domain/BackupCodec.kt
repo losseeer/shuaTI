@@ -46,10 +46,7 @@ data class BackupBank(
     val questions: List<BackupQuestion>,
     val progress: BackupProgress? = null,
     val records: List<BackupRecord> = emptyList(),
-    /**
-     * v2：收藏与手工移出错题集，按题目 position 定位（与 records 同理）。
-     * v1 备份没有这两个字段，缺省为空，还原后收藏会缺，但不阻塞还原。
-     */
+    /** 收藏与移出按 position 定位；v1 备份缺这两个字段，缺省为空、不阻塞还原。 */
     @SerialName("favorites") val favorites: List<Int> = emptyList(),
     @SerialName("exclusions") val exclusions: List<Int> = emptyList(),
 )
@@ -64,10 +61,7 @@ data class BackupPayload(
     companion object {
         const val BACKUP_TYPE = "shuati_backup"
 
-        /**
-         * v1：题库 + 进度 + 作答记录。
-         * v2：增加 favorites / exclusions（收藏与移出错题集）。
-         */
+        /** 备份格式版本；v2 增加 favorites / exclusions。 */
         const val FORMAT_VERSION = 2
     }
 }
@@ -77,12 +71,7 @@ sealed interface DecodeOutcome {
     data class Err(val message: String) : DecodeOutcome
 }
 
-/**
- * 备份文件与题库 JSON 是两种文件：本类只处理备份格式。
- *
- * 按 v0.2 决策不做版本号预检：format_version 仅随文件写出，
- * 还原时直接按结构解析，结构不符即报错（E_RESTORE_PARSE_FAILED）。
- */
+/** 只处理备份格式；不做版本预检，结构不符即报 E_RESTORE_PARSE_FAILED。 */
 object BackupCodec {
 
     private val json = Json {
@@ -94,10 +83,7 @@ object BackupCodec {
     fun encode(payload: BackupPayload): String =
         json.encodeToString(BackupPayload.serializer(), payload)
 
-    /**
-     * 只看顶层 backup_type 标记，用来让导入入口把备份分流到还原。
-     * 不做完整校验，结构问题交给 [decode] 报。
-     */
+    /** 只看顶层 backup_type 供导入入口分流；完整校验交给 [decode]。 */
     fun looksLikeBackup(content: String): Boolean = runCatching {
         val root = json.parseToJsonElement(content) as? JsonObject
         root?.get("backup_type")?.jsonPrimitive?.contentOrNull == BackupPayload.BACKUP_TYPE

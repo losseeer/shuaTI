@@ -169,20 +169,7 @@ class BackupCodecTest {
 
     @Test
     fun `backup content is recognised for routing`() {
-        val encoded = BackupCodec.encode(
-            BackupPayload(
-                exportedAt = 1,
-                banks = listOf(
-                    BackupBank(
-                        sourceFileName = "a.json",
-                        schemaVersion = 1,
-                        importedAt = 1,
-                        questions = listOf(sampleQuestion()),
-                    ),
-                ),
-            ),
-        )
-        assertTrue(BackupCodec.looksLikeBackup(encoded))
+        assertTrue(BackupCodec.looksLikeBackup(BackupCodec.encode(payload())))
     }
 
     @Test
@@ -205,18 +192,6 @@ class BackupCodecTest {
     fun `object without backup_type is not treated as backup`() {
         assertFalse(BackupCodec.looksLikeBackup("""{ "banks": [] }"""))
     }
-
-    private fun sampleQuestion() = BackupQuestion(
-        stem = "1 + 1 = ?",
-        optionA = "1",
-        optionB = "2",
-        optionC = "3",
-        optionD = "4",
-        answer = "B",
-        position = 1,
-    )
-
-    /* ===== v2：收藏与移出错题集随备份迁移 ===== */
 
     @Test
     fun `v2 favorites and exclusions survive round trip`() {
@@ -246,10 +221,5 @@ class BackupCodecTest {
         assertTrue(bank.favorites.isEmpty())
         assertTrue(bank.exclusions.isEmpty())
         assertEquals(2, decoded.payload.formatVersion)
-    }
-
-    @Test
-    fun `format version constant is 2`() {
-        assertEquals(2, BackupPayload.FORMAT_VERSION)
     }
 }

@@ -6,11 +6,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-/**
- * 一道题的作答与对错，按轮次归组供回看（REQ-003 AC-002）。
- * chosen_option 取值 A/B/C/D；未作答记为 U（REQ-002 AC-004）。
- * (bank_id, round_no, question_id) 唯一，保证同一轮重复交卷只有一条记录（AC-004）。
- */
+/** 一道题的作答与对错；未作答记为 U，同轮同题唯一（AC-004）。 */
 @Entity(
     tableName = "answer_record",
     foreignKeys = [

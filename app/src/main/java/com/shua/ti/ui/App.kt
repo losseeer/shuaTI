@@ -25,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -63,7 +62,6 @@ import com.shua.ti.data.entity.PracticeProgress
 import com.shua.ti.data.entity.Question
 import com.shua.ti.data.entity.QuestionBank
 import com.shua.ti.domain.GradedRow
-import com.shua.ti.domain.RoundKind
 
 private val TABS = listOf("题库", "刷题", "进度", "设置")
 
@@ -166,11 +164,9 @@ fun App(
                 )
                 state.roundDetail != null -> RoundDetailScreen(
                     detail = state.roundDetail!!,
-                    favIds = state.favIds,
                     onFilter = vm::setRoundFilter,
                     onOpenQuestion = vm::openQuestionDetail,
                     onReplay = vm::replayRound,
-                    onToggleFav = vm::toggleFavoriteAsync,
                     onBack = vm::closeRoundDetail,
                 )
                 state.manage != null -> ManageScreen(
@@ -184,7 +180,6 @@ fun App(
                     0 -> LibraryScreen(
                         banks = state.banks,
                         activeId = state.activeBankId,
-                        specialBankId = state.specialBankId,
                         wrongCount = state.wrongCount,
                         favCount = state.favCount,
                         menuBank = state.menuBank,
@@ -288,7 +283,6 @@ fun App(
 private fun LibraryScreen(
     banks: List<QuestionBank>,
     activeId: Long?,
-    specialBankId: Long?,
     wrongCount: Int,
     favCount: Int,
     menuBank: QuestionBank?,
@@ -495,6 +489,25 @@ private fun LibraryScreen(
 }
 
 @Composable
+private fun RoundSizeRow(enabled: Boolean, onStart: (Int) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        listOf(5, 10, 15, 20).forEach { size ->
+            OutlinedButton(
+                onClick = { onStart(size) },
+                enabled = enabled,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 10.dp),
+            ) {
+                Text("$size 题", maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
 private fun QuizScreen(
     round: RoundUi?,
     hasBank: Boolean,
@@ -538,21 +551,7 @@ private fun QuizScreen(
                             )
                         }
                         Spacer(Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            listOf(5, 10, 15, 20).forEach { size ->
-                                OutlinedButton(
-                                    onClick = { onStart(size) },
-                                    enabled = wrongCount + favCount > 0,
-                                    modifier = Modifier.weight(1f),
-                                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 10.dp),
-                                ) {
-                                    Text("$size 题", maxLines = 1)
-                                }
-                            }
-                        }
+                        RoundSizeRow(enabled = wrongCount + favCount > 0, onStart = onStart)
                     }
                 }
                 return@Column
@@ -562,21 +561,7 @@ private fun QuizScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf(5, 10, 15, 20).forEach { size ->
-                    OutlinedButton(
-                        onClick = { onStart(size) },
-                        enabled = hasBank,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 10.dp),
-                    ) {
-                        Text("$size 题", maxLines = 1)
-                    }
-                }
-            }
+            RoundSizeRow(enabled = hasBank, onStart = onStart)
             return@Column
         }
 
@@ -728,55 +713,6 @@ private fun ResultRow(row: GradedRow, question: Question?) {
 }
 
 @Composable
-private fun ProgressScreen(
-    bank: QuestionBank?,
-    progress: PracticeProgress?,
-    history: List<RoundSummary>,
-) {
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Text("练习进度", style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(12.dp))
-        if (bank == null) {
-            Text("尚未指定题库", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            return@Column
-        }
-        Text(bank.sourceFileName, style = MaterialTheme.typography.titleMedium)
-        Text(
-            "已完成 ${progress?.completedRounds ?: 0} 轮 · 下一轮从第 ${progress?.nextRoundStart ?: 1} 题",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(12.dp))
-        if (history.isEmpty()) {
-            Text("还没有完成的轮次", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(history, key = { it.roundNo }) { item ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("第 ${item.roundNo} 轮", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                "答对 ${item.correct} / ${item.total}",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun UpdateDialog(
     update: UpdateUi,
     onDownload: () -> Unit,
@@ -886,75 +822,38 @@ private fun SettingsScreen(
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Text("设置", style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(12.dp))
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onOpenBackup() },
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text("备份与恢复", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "导出备份、还原备份文件",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text("›", style = MaterialTheme.typography.titleLarge)
-            }
-        }
+        SettingsEntry("备份与恢复", "导出备份、还原备份文件", onOpenBackup)
         Spacer(Modifier.height(8.dp))
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onOpenHelp() },
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text("使用说明", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "导入、刷题、备份的简要说明",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text("›", style = MaterialTheme.typography.titleLarge)
-            }
-        }
+        SettingsEntry("使用说明", "导入、刷题、备份的简要说明", onOpenHelp)
         Spacer(Modifier.height(8.dp))
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onCheckUpdate() },
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text("检查更新", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        "当前版本 $currentVersion",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text("›", style = MaterialTheme.typography.titleLarge)
-            }
-        }
+        SettingsEntry("检查更新", "当前版本 $currentVersion", onCheckUpdate)
         Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun SettingsEntry(title: String, subtitle: String, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text("›", style = MaterialTheme.typography.titleLarge)
+        }
     }
 }
 
@@ -1070,11 +969,9 @@ private fun ProgressScreen(
 @Composable
 private fun RoundDetailScreen(
     detail: RoundDetailUi,
-    favIds: Set<Long>,
     onFilter: (Boolean) -> Unit,
     onOpenQuestion: (ReviewRowUi) -> Unit,
     onReplay: (Long, Int) -> Unit,
-    onToggleFav: (Long) -> Unit,
     onBack: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {

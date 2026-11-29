@@ -21,13 +21,7 @@ import com.shua.ti.data.entity.PracticeProgress
 import com.shua.ti.data.entity.Question
 import com.shua.ti.data.entity.QuestionBank
 
-/**
- * 本机单库。版本变更时递增 version 并补 Migration。
- * 2：backup_file 增加 file_name，列表不再展示 content uri。
- * 3：question 增加 explanation，题目可选解析。
- * 4：新增 favorite 与 excluded_question 两表（收藏、手工移出错题集）；
- *    answer_record 增加 round_kind（轮次类型）；question_bank 增加 is_special（常驻错题库标记）。
- */
+/** 本机单库；版本变更需递增 version 并补 Migration。 */
 @Database(
     entities = [
         QuestionBank::class,
@@ -52,9 +46,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun excludedQuestionDao(): ExcludedQuestionDao
 
     companion object {
-        /**
-         * 旧备份记录没有文件名，补空串后列表回退显示导出时间。
-         */
+        /** 旧备份记录没有文件名，补空串后回退显示导出时间。 */
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -63,9 +55,7 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        /**
-         * 旧题目没有解析，补空串后结果页不显示解析区。
-         */
+        /** 旧题目没有解析，补空串后结果页不显示解析区。 */
         private val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -74,10 +64,7 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        /**
-         * 回看与重刷：收藏表、手工移出错题集表、轮次类型、常驻错题库标记。
-         * 全部有缺省值或新建表，旧数据无需回填。
-         */
+        /** 收藏表、移出表、轮次类型与常驻库标记；均有缺省值，旧数据无需回填。 */
         private val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(

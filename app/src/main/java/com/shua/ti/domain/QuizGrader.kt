@@ -15,12 +15,7 @@ data class GradeResult(
     val unanswered: Int,
 )
 
-/**
- * 纯判分，不碰数据库，便于 JVM 单测。
- *
- * 未作答统一记为 "U" 并计为答错（REQ-002 AC-004），
- * 正确数只统计「已答且答对」。
- */
+/** 纯判分；未作答记为 U 并计错，正确数只统计已答且答对。 */
 object QuizGrader {
 
     const val UNANSWERED = "U"

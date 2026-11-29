@@ -1,12 +1,6 @@
 package com.shua.ti.domain
 
-/**
- * 题库命名的纯规则，便于单测。
- *
- * 重名时在扩展名之前插入序号：`数学.json` → `数学 (1).json`；
- * 已经是 `数学 (1).json` 时继续递增到 `数学 (2).json`，
- * 不会叠成 `数学 (1) (1).json`。
- */
+/** 题库命名规则；重名在扩展名前加序号，不会叠成 `(1) (1)`。 */
 object BankNames {
 
     private val SEQUENCE = Regex("""^(.*) \((\d+)\)$""")
@@ -21,9 +15,7 @@ object BankNames {
         return if (EXTENSION.matches(ext)) name.substring(0, dot) to name.substring(dot) else name to ""
     }
 
-    /**
-     * 用户输入不带扩展名时，沿用原名里的扩展名，避免重命名后看不出文件类型。
-     */
+    /** 输入不带扩展名时沿用原名扩展名，避免重命名后看不出文件类型。 */
     fun withOriginalExtension(desired: String, originalName: String): String {
         val trimmed = desired.trim()
         if (trimmed.isEmpty()) return trimmed
@@ -32,9 +24,7 @@ object BankNames {
         return if (ext.isEmpty()) trimmed else trimmed + ext
     }
 
-    /**
-     * 返回一个未被占用的名字。existing 不应包含被重命名的那条自身。
-     */
+    /** 返回未占用的名字；existing 不应包含被重命名的自身。 */
     fun unique(desired: String, existing: Set<String>): String {
         if (desired !in existing) return desired
 

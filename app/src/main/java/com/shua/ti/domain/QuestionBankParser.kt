@@ -31,18 +31,7 @@ sealed interface ParseOutcome {
     ) : ParseOutcome
 }
 
-/**
- * 纯解析与校验，不碰数据库，便于 JVM 单测。
- *
- * 支持两种顶层形状：
- * 1. `[ {...}, {...} ]`
- * 2. `{ "schema_version": 1, "questions": [ ... ] }`
- *
- * 每题字段：stem / option_a / option_b / option_c / option_d / answer。
- * answer 只接受 A/B/C/D（大小写不敏感，统一转大写）。
- *
- * 任一行不合法即整份拒绝，不做部分导入——对应 REQ-001 的「不写入任何题目」。
- */
+/** 纯解析与校验；支持数组与对象两种形状，answer 仅 A/B/C/D，任一行不合法即整份拒绝。 */
 object QuestionBankParser {
 
     private const val DEFAULT_SCHEMA_VERSION = 1

@@ -17,6 +17,9 @@ val releaseSigning = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
+/** 本机是否配置了 release 签名；CI 没有 local.properties，回退默认签名。 */
+val hasReleaseSigning = !releaseSigning.getProperty("RELEASE_STORE_FILE").isNullOrBlank()
+
 android {
     namespace = "com.shua.ti"
     compileSdk = 35
@@ -49,15 +52,11 @@ android {
          * CI 环境没有 release 配置，此时回退到默认 debug 签名，照常构建。
          */
         debug {
-            if (!releaseSigning.getProperty("RELEASE_STORE_FILE").isNullOrBlank()) {
-                signingConfig = signingConfigs.getByName("release")
-            }
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
         }
         release {
             isMinifyEnabled = false
-            if (!releaseSigning.getProperty("RELEASE_STORE_FILE").isNullOrBlank()) {
-                signingConfig = signingConfigs.getByName("release")
-            }
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -85,7 +84,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
     implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
@@ -98,10 +96,7 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
-    androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test:core:1.6.1")
     androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
-    androidTestImplementation(platform("androidx.compose:compose-bom:2024.10.01"))
-    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
 }

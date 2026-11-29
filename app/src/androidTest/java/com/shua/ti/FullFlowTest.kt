@@ -34,7 +34,7 @@ class FullFlowTest {
     private lateinit var engine: QuizEngine
     private lateinit var backup: BackupService
 
-    private fun questionJson(answer: String = "A") = """
+    private fun questionJson(answer: String) = """
         {
           "stem": "1 + 1 = ?",
           "option_a": "1",
@@ -45,7 +45,7 @@ class FullFlowTest {
         }
     """.trimIndent()
 
-    private fun bankJson(count: Int, answerFor: (Int) -> String = { "A" }): String {
+    private fun bankJson(count: Int): String {
         val items = (1..count).joinToString(",") { i ->
             """
             {
@@ -54,7 +54,7 @@ class FullFlowTest {
               "option_b": "B 选项",
               "option_c": "C 选项",
               "option_d": "D 选项",
-              "answer": "${answerFor(i)}"
+              "answer": "A"
             }
             """.trimIndent()
         }

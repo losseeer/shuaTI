@@ -15,10 +15,7 @@ import com.shua.ti.ui.App
 
 class MainActivity : ComponentActivity() {
 
-    /**
-     * 外部应用分享 / 打开进来的文件。处理完由界面清空，
-     * 避免重组时重复导入。
-     */
+    /** 外部应用分享/打开的文件；处理完由界面清空，避免重组时重复导入。 */
     private val sharedUri = mutableStateOf<Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {

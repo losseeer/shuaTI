@@ -7,15 +7,7 @@ import com.shua.ti.data.dao.QuestionDao
 import com.shua.ti.data.entity.Question
 import com.shua.ti.data.entity.QuestionBank
 
-/**
- * IF-001 的落地实现：解析 → 校验 → 事务写入。
- *
- * 约束：
- * - 任一题不合法即整份拒绝，不写入任何题目（REQ-001 AC-004 / AC-005）。
- * - 同一来源文件重复导入时返回 DUPLICATE_IMPORT，由界面让用户选择覆盖或追加；
- *   本类不自行决定，避免静默覆盖。
- * - 同一文件 3 秒内重复触发只执行一次（AC-006）。
- */
+/** 解析→校验→事务写入；任一行不合法即整份拒绝，重复导入交界面决定覆盖或追加。 */
 class QuestionBankImporter(
     private val db: AppDatabase,
     private val bankDao: QuestionBankDao,
@@ -85,11 +77,9 @@ class QuestionBankImporter(
             id
         }
 
-        val ids = questionDao.idsByBank(bankId)
         return ImportResult.Success(
             bankId = bankId,
             importedCount = bank.questions.size,
-            questionIds = ids,
         )
     }
 

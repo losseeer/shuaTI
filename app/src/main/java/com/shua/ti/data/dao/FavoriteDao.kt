@@ -21,10 +21,4 @@ interface FavoriteDao {
 
     @Query("SELECT question_id FROM favorite ORDER BY created_at ASC, question_id ASC")
     fun observeAllIds(): Flow<List<Long>>
-
-    @Query("SELECT COUNT(*) FROM favorite")
-    suspend fun count(): Int
-
-    @Query("SELECT COUNT(*) FROM favorite WHERE question_id IN (:questionIds)")
-    suspend fun countIn(questionIds: List<Long>): Int
 }

@@ -5,10 +5,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.PrimaryKey
 
-/**
- * 收藏的题。question_id 全局唯一，直接作主键；
- * 题目被移除时随外键级联删除，不留下指向空题的收藏。
- */
+/** 收藏题；题目移除时随外键级联删除。 */
 @Entity(
     tableName = "favorite",
     foreignKeys = [

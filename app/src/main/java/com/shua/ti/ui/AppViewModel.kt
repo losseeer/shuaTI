@@ -17,11 +17,9 @@ import com.shua.ti.domain.BackupErrorCode
 import com.shua.ti.domain.BankNames
 import com.shua.ti.domain.BackupService
 import com.shua.ti.domain.ExportResult
-import com.shua.ti.domain.ImportErrorCode
 import com.shua.ti.domain.ImportResult
 import com.shua.ti.domain.QuestionBankImporter
 import com.shua.ti.domain.QuizEngine
-import com.shua.ti.domain.QuizErrorCode
 import com.shua.ti.domain.RestoreResult
 import com.shua.ti.domain.ReviewService
 import com.shua.ti.domain.RoundKind
@@ -44,10 +42,16 @@ import java.net.URL
 
 enum class QuizMode { SINGLE, SCROLL }
 
+/** 轮次类型对应的界面标签；顺序轮无标签。 */
+private fun RoundKind.label(): String? = when (this) {
+    RoundKind.SPECIAL -> "错题与收藏"
+    RoundKind.REPLAY -> "重刷"
+    RoundKind.NORMAL -> null
+}
+
 data class RoundUi(
     val roundNo: Int,
     val bankId: Long,
-    val requestedSize: Int,
     val questions: List<Question>,
     val answers: Map<Long, String> = emptyMap(),
     val index: Int = 0,
@@ -55,12 +59,7 @@ data class RoundUi(
     val graded: SubmitResult.Graded? = null,
     val roundKind: RoundKind = RoundKind.NORMAL,
 ) {
-    /** 轮次标签：错题与收藏 / 重刷；顺序轮无标签。 */
-    val tag: String? get() = when (roundKind) {
-        RoundKind.SPECIAL -> "错题与收藏"
-        RoundKind.REPLAY -> "重刷"
-        RoundKind.NORMAL -> null
-    }
+    val tag: String? get() = roundKind.label()
 }
 
 data class DialogUi(
@@ -76,11 +75,7 @@ data class RoundSummary(
     val total: Int,
     val kind: RoundKind = RoundKind.NORMAL,
 ) {
-    val tag: String? get() = when (kind) {
-        RoundKind.SPECIAL -> "错题与收藏"
-        RoundKind.REPLAY -> "重刷"
-        RoundKind.NORMAL -> null
-    }
+    val tag: String? get() = kind.label()
 }
 
 /** 轮次回看的题目行：题目可能已被移除，question 为 null 时界面显示占位。 */
@@ -113,7 +108,6 @@ data class ManageUi(
     val questions: List<Question> = emptyList(),
     val wrong: List<Question> = emptyList(),
     val favorites: List<Question> = emptyList(),
-    val favIds: Set<Long> = emptySet(),
     /** bankId → 题库名；特殊库的题来自各原题库，管理页要标明出处。 */
     val bankNames: Map<Long, String> = emptyMap(),
 )
@@ -153,7 +147,6 @@ data class UiState(
     val history: List<RoundSummary> = emptyList(),
     val backups: List<BackupFile> = emptyList(),
     val toast: String? = null,
-    val isError: Boolean = false,
     val dialog: DialogUi? = null,
     val pendingExport: ExportResult.Success? = null,
     val backupAction: BackupFile? = null,
@@ -161,17 +154,11 @@ data class UiState(
     val specialBankId: Long? = null,
     /** 错题集题数（实时推导）。 */
     val wrongCount: Int = 0,
-    /** 收藏总数。 */
     val favCount: Int = 0,
-    /** 收藏中的题目 id。 */
     val favIds: Set<Long> = emptySet(),
-    /** 题库操作菜单目标。 */
     val menuBank: QuestionBank? = null,
-    /** 轮次回看详情。 */
     val roundDetail: RoundDetailUi? = null,
-    /** 单题回看详情。 */
     val questionDetail: ReviewRowUi? = null,
-    /** 管理页目标题库。 */
     val manage: ManageUi? = null,
     /** 检查更新的状态；null 表示未触发。 */
     val update: UpdateUi? = null,
@@ -251,7 +238,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = _state.value.copy(wrongCount = wrong.size)
     }
 
-    /** 特殊库当前 bank_id，未就绪时返回 null。 */
     private fun specialId(): Long? = _state.value.specialBankId
 
     fun import(fileName: String, content: String?) {
@@ -263,16 +249,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 is ImportResult.Failure -> {
                     val where = result.location?.let { "（$it）" } ?: ""
-                    toast("${result.message}$where", isError = true)
+                    toast("${result.message}$where")
                 }
             }
         }
     }
 
-    /**
-     * 导入入口的统一分流：备份文件走还原，题库文件走导入。
-     * 用户不需要区分两种文件，从文件管理器、微信、QQ 送进来的都走这里。
-     */
+    /** 导入入口分流：备份走还原、题库走导入，用户无需区分两种文件。 */
     fun importOrRestore(fileName: String, content: String?) {
         if (content != null && BackupCodec.looksLikeBackup(content)) {
             restore(content)
@@ -291,14 +274,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             )
             loadHistory(bankId)
             if (switching) {
-                toast("切换题库，当前轮次作废", isError = true)
+                toast("切换题库，当前轮次作废")
             }
         }
     }
 
     fun startRound(size: Int) {
         val bankId = _state.value.activeBankId ?: run {
-            toast("尚未指定题库，请先导入", isError = true)
+            toast("尚未指定题库，请先导入")
             return
         }
         if (bankId == specialId()) {
@@ -319,13 +302,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         round = RoundUi(
                             roundNo = result.roundNo,
                             bankId = bankId,
-                            requestedSize = size,
                             questions = result.questions,
                             roundKind = kind,
                         ),
                     )
                 }
-                is RoundStart.Failed -> toast(result.message, isError = true)
+                is RoundStart.Failed -> toast(result.message)
             }
         }
     }
@@ -336,26 +318,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val all = review.specialRoundQuestions()
             if (all.isEmpty()) {
-                toast("暂无错题与收藏", isError = true)
+                toast("暂无错题与收藏")
                 return@launch
             }
             val actual = minOf(size, all.size)
             if (actual < size) {
                 toast("可用 ${all.size} 题，本轮按 $actual 题进行")
             }
-            when (val result = engine.startRoundFromQuestions(bankId, all.take(actual), RoundKind.SPECIAL)) {
+            when (val result = engine.startRoundFromQuestions(bankId, all.take(actual))) {
                 is RoundStart.Started -> {
                     _state.value = _state.value.copy(
                         round = RoundUi(
                             roundNo = result.roundNo,
                             bankId = bankId,
-                            requestedSize = actual,
                             questions = result.questions,
                             roundKind = RoundKind.SPECIAL,
                         ),
                     )
                 }
-                is RoundStart.Failed -> toast(result.message, isError = true)
+                is RoundStart.Failed -> toast(result.message)
             }
         }
     }
@@ -366,23 +347,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val rows = review.roundRows(bankId, roundNo)
             val questions = rows.mapNotNull { it.question }
             if (questions.isEmpty()) {
-                toast("该轮题目已不存在，无法重刷", isError = true)
+                toast("该轮题目已不存在，无法重刷")
                 return@launch
             }
-            when (val result = engine.startRoundFromQuestions(bankId, questions, RoundKind.REPLAY)) {
+            when (val result = engine.startRoundFromQuestions(bankId, questions)) {
                 is RoundStart.Started -> {
                     _state.value = _state.value.copy(
                         round = RoundUi(
                             roundNo = result.roundNo,
                             bankId = bankId,
-                            requestedSize = questions.size,
                             questions = result.questions,
                             roundKind = RoundKind.REPLAY,
                         ),
                         roundDetail = null,
                     )
                 }
-                is RoundStart.Failed -> toast(result.message, isError = true)
+                is RoundStart.Failed -> toast(result.message)
             }
         }
     }
@@ -440,7 +420,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
                 is SubmitResult.Graded -> onGraded(result)
-                is SubmitResult.Failed -> toast(result.message, isError = true)
+                is SubmitResult.Failed -> toast(result.message)
             }
         }
     }
@@ -457,7 +437,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 kind = round.roundKind,
             )
             if (result is SubmitResult.Graded) onGraded(result)
-            else if (result is SubmitResult.Failed) toast(result.message, isError = true)
+            else if (result is SubmitResult.Failed) toast(result.message)
         }
     }
 
@@ -498,19 +478,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = _state.value.copy(round = null)
     }
 
-    /**
-     * 重命名题库。重名时自动加 (n)，并在提示里说明最终名字，
-     * 避免用户以为没生效。
-     */
+    /** 重命名；重名自动加序号，提示里给出最终名字以免误以为未生效。 */
     fun renameBank(bankId: Long, rawName: String) {
         val input = rawName.trim()
         if (input.isEmpty()) {
-            toast("题库名不能为空", isError = true)
+            toast("题库名不能为空")
             return
         }
         viewModelScope.launch {
             val current = db.questionBankDao().findById(bankId) ?: run {
-                toast("题库已删除", isError = true)
+                toast("题库已删除")
                 return@launch
             }
             val desired = BankNames.withOriginalExtension(input, current.sourceFileName)
@@ -532,16 +509,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun deleteActiveBank() {
-        val bankId = _state.value.activeBankId ?: return
-        deleteBank(bankId)
-    }
-
     /** 题库菜单的删除入口；常驻错题库不可删除（界面层不放该选项）。 */
     fun deleteBank(bankId: Long) {
         viewModelScope.launch {
             if (bankId == specialId()) {
-                toast("错题与收藏题库无法删除", isError = true)
+                toast("错题与收藏题库无法删除")
                 return@launch
             }
             engine.deleteBank(bankId)
@@ -558,11 +530,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /* ===== 收藏 ===== */
 
-    /** @return 切换后是否已收藏。 */
-    suspend fun toggleFavorite(questionId: Long): Boolean {
-        val nowFav = review.toggleFavorite(questionId)
+    suspend fun toggleFavorite(questionId: Long) {
+        review.toggleFavorite(questionId)
         refreshCounts()
-        return nowFav
     }
 
     fun toggleFavoriteAsync(questionId: Long) {
@@ -584,7 +554,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearProgress(bankId: Long) {
         viewModelScope.launch {
             if (bankId == specialId()) {
-                toast("错题与收藏题库不支持清空进度", isError = true)
+                toast("错题与收藏题库不支持清空进度")
                 return@launch
             }
             val added = review.clearProgress(bankId)
@@ -609,11 +579,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val kind = rows.firstOrNull()?.record?.roundKind?.let { name ->
                 RoundKind.entries.firstOrNull { it.name == name }
             } ?: RoundKind.NORMAL
-            val tag = when (kind) {
-                RoundKind.SPECIAL -> "错题与收藏"
-                RoundKind.REPLAY -> "重刷"
-                RoundKind.NORMAL -> null
-            }
+            val tag = kind.label()
             _state.value = _state.value.copy(
                 roundDetail = RoundDetailUi(
                     bankId = bankId,
@@ -659,9 +625,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val nowFav = review.toggleFavorite(row.questionId)
             refreshCounts()
             _state.value = _state.value.copy(
-                questionDetail = row.copy(
-                    question = row.question, // 题目对象不变，收藏态由 favIds 渲染
-                ),
+                questionDetail = row,
                 favIds = db.favoriteDao().findAllIds().toSet(),
             )
         }
@@ -673,7 +637,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val bank = db.questionBankDao().findById(bankId) ?: return@launch
             val special = bank.isSpecial
-            val favIds = db.favoriteDao().findAllIds().toSet()
             val names = db.questionBankDao().findAll()
                 .associate { it.bankId to it.sourceFileName }
             val manage = if (special) {
@@ -682,7 +645,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     special = true,
                     wrong = review.wrongQuestions(),
                     favorites = review.favoriteQuestions(),
-                    favIds = favIds,
                     bankNames = names,
                 )
             } else {
@@ -690,7 +652,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     bankId = bankId,
                     special = false,
                     questions = db.questionDao().page(bankId, Int.MAX_VALUE, 0),
-                    favIds = favIds,
                     bankNames = names,
                 )
             }
@@ -741,9 +702,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * 导出只生成内容并返回给界面，真正写文件在界面层用系统文件选择器完成。
-     */
+    /** 只生成内容；写文件由界面层经系统文件选择器完成。 */
     fun requestExport() {
         viewModelScope.launch {
             val current = _state.value
@@ -757,18 +716,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 is ExportResult.Success -> {
                     _state.value = _state.value.copy(pendingExport = result)
                 }
-                is ExportResult.Failure -> toast(result.message, isError = true)
+                is ExportResult.Failure -> toast(result.message)
             }
         }
     }
 
-    /**
-     * 把已经生成好的备份内容写到用户选定的位置。
-     * 写文件在 IO 线程执行；失败必须可见，不允许出现 0B 文件还当成功。
-     */
+    /** 写到用户选定位置；失败必须可见，不允许 0B 文件当成功。 */
     fun exportTo(uri: Uri, fileName: String) {
         val pending = _state.value.pendingExport ?: run {
-            toast("导出内容尚未生成，请重试", isError = true)
+            toast("导出内容尚未生成，请重试")
             return
         }
         viewModelScope.launch {
@@ -783,7 +739,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (!written) {
                 _state.value = _state.value.copy(pendingExport = null)
-                toast("写入失败：目标位置未能写入，文件可能为空，请重试", isError = true)
+                toast("写入失败：目标位置未能写入，文件可能为空，请重试")
                 return@launch
             }
             // 申请持久读权限：否则 App 重启后即便文件还在也读不了。
@@ -811,14 +767,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = _state.value.copy(pendingExport = null)
     }
 
-    fun reportExportWriteFailed() {
-        toast("写入失败：存储空间不足或写入被拒绝，目标位置未生成文件", isError = true)
-    }
-
     fun restore(content: String?) {
         viewModelScope.launch {
             if (content == null) {
-                toast("文件不可读，已保留本机现有数据", isError = true)
+                toast("文件不可读，已保留本机现有数据")
                 return@launch
             }
             when (val result = backup.restore(content)) {
@@ -831,16 +783,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     } else {
                         ""
                     }
-                    toast(prefix + result.message, isError = true)
+                    toast(prefix + result.message)
                 }
             }
         }
     }
 
-    /**
-     * 点备份列表项时先确认文件还在。文件被系统或用户删掉时，
-     * 提示并移除这条失效记录，不留下点不开的条目。
-     */
+    /** 先确认文件还在；已失效则提示并移除该记录，不留点不开的条目。 */
     fun onBackupClicked(file: BackupFile) {
         viewModelScope.launch {
             val readable = withContext(Dispatchers.IO) { canRead(file.fileUri) }
@@ -849,7 +798,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 db.backupFileDao().deleteById(file.backupId)
                 _state.value = _state.value.copy(backupAction = null)
-                toast("备份文件已不在手机上，已移除这条记录", isError = true)
+                toast("备份文件已不在手机上，已移除这条记录")
             }
         }
     }
@@ -1070,14 +1019,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearToast() {
-        _state.value = _state.value.copy(toast = null, isError = false)
+        _state.value = _state.value.copy(toast = null)
     }
 
     fun notify(message: String) {
         toast(message)
     }
 
-    private fun toast(message: String, isError: Boolean = false) {
-        _state.value = _state.value.copy(toast = message, isError = isError)
+    private fun toast(message: String) {
+        _state.value = _state.value.copy(toast = message)
     }
 }
