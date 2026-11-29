@@ -3,6 +3,7 @@ package com.shua.ti.ui
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -120,6 +121,18 @@ fun App(
         exportLauncher.launch(pending.fileName)
     }
 
+    // 二级页面存在时，返回键先逐级退回，而不是直接退出应用。
+    val hasSecondary = showHelp || showBackup || state.roundDetail != null ||
+        state.questionDetail != null || state.manage != null
+    BackHandler(enabled = hasSecondary) {
+        when {
+            showHelp -> showHelp = false
+            showBackup -> showBackup = false
+            state.questionDetail != null -> vm.closeQuestionDetail()
+            else -> vm.closeSecondaryScreens()
+        }
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
@@ -127,7 +140,13 @@ fun App(
                 TABS.forEachIndexed { index, label ->
                     NavigationBarItem(
                         selected = tab == index,
-                        onClick = { tab = index },
+                        onClick = {
+                            // 切主页签时关闭二级页面，否则二级页面会挡住切换。
+                            tab = index
+                            showHelp = false
+                            showBackup = false
+                            vm.closeSecondaryScreens()
+                        },
                         icon = { Text(label.take(1)) },
                         label = { Text(label) },
                     )
@@ -730,7 +749,10 @@ private fun ProgressScreen(
         if (history.isEmpty()) {
             Text("还没有完成的轮次", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 items(history, key = { it.roundNo }) { item ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -1004,7 +1026,10 @@ private fun ProgressScreen(
         if (history.isEmpty()) {
             Text("还没有完成的轮次", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 items(history, key = { it.roundNo }) { item ->
                     Card(
                         modifier = Modifier
@@ -1101,7 +1126,10 @@ private fun RoundDetailScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 items(detail.visibleRows, key = { it.questionId }) { row ->
                     Card(
                         modifier = Modifier
@@ -1279,45 +1307,65 @@ private fun ManageScreen(
             Text("管理", style = MaterialTheme.typography.titleLarge)
         }
         Spacer(Modifier.height(10.dp))
-        if (manage.special) {
-            Text("错题 ${manage.wrong.size}", style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(6.dp))
-            if (manage.wrong.isEmpty()) {
-                Text("暂无错题", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(manage.wrong, key = { it.questionId }) { q ->
-                        ManageQuestionCard(q) {
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (manage.special) {
+                item(key = "wrong-header") {
+                    Text(
+                        "错题 ${manage.wrong.size}",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                if (manage.wrong.isEmpty()) {
+                    item(key = "wrong-empty") {
+                        Text("暂无错题", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    items(manage.wrong, key = { "w-${it.questionId}" }) { q ->
+                        ManageQuestionCard(
+                            q = q,
+                            origin = manage.bankNames[q.bankId],
+                        ) {
                             TextButton(onClick = { onExclude(manage.bankId, q.questionId) }) {
                                 Text("移出错题集")
                             }
                         }
                     }
                 }
-            }
-            Spacer(Modifier.height(12.dp))
-            Text("收藏 ${manage.favorites.size}", style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(6.dp))
-            if (manage.favorites.isEmpty()) {
-                Text("暂无收藏", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(manage.favorites, key = { it.questionId }) { q ->
-                        ManageQuestionCard(q) {
+                item(key = "fav-header") {
+                    Text(
+                        "收藏 ${manage.favorites.size}",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
+                if (manage.favorites.isEmpty()) {
+                    item(key = "fav-empty") {
+                        Text("暂无收藏", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    items(manage.favorites, key = { "f-${it.questionId}" }) { q ->
+                        ManageQuestionCard(
+                            q = q,
+                            origin = manage.bankNames[q.bankId],
+                        ) {
                             TextButton(onClick = { onUnfavorite(q.questionId) }) {
                                 Text("取消收藏")
                             }
                         }
                     }
                 }
-            }
-        } else {
-            if (manage.questions.isEmpty()) {
-                Text("题库为空", color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (manage.questions.isEmpty()) {
+                    item(key = "empty") {
+                        Text("题库为空", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
                     items(manage.questions, key = { it.questionId }) { q ->
-                        ManageQuestionCard(q) {
+                        ManageQuestionCard(q = q, origin = null) {
                             TextButton(onClick = { confirmRemove = q }) {
                                 Text("移除", color = MaterialTheme.colorScheme.error)
                             }
@@ -1330,7 +1378,11 @@ private fun ManageScreen(
 }
 
 @Composable
-private fun ManageQuestionCard(q: Question, action: @Composable () -> Unit) {
+private fun ManageQuestionCard(
+    q: Question,
+    origin: String?,
+    action: @Composable () -> Unit,
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -1341,10 +1393,19 @@ private fun ManageQuestionCard(q: Question, action: @Composable () -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    "第 ${q.position} 题",
-                    style = MaterialTheme.typography.titleSmall,
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "第 ${q.position} 题",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    if (!origin.isNullOrBlank()) {
+                        Text(
+                            origin,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 action()
             }
             Text(

@@ -114,6 +114,8 @@ data class ManageUi(
     val wrong: List<Question> = emptyList(),
     val favorites: List<Question> = emptyList(),
     val favIds: Set<Long> = emptySet(),
+    /** bankId → 题库名；特殊库的题来自各原题库，管理页要标明出处。 */
+    val bankNames: Map<Long, String> = emptyMap(),
 )
 
 /** 更新检查与下载的状态机；下载失败必须可见（可重试）。 */
@@ -672,6 +674,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val bank = db.questionBankDao().findById(bankId) ?: return@launch
             val special = bank.isSpecial
             val favIds = db.favoriteDao().findAllIds().toSet()
+            val names = db.questionBankDao().findAll()
+                .associate { it.bankId to it.sourceFileName }
             val manage = if (special) {
                 ManageUi(
                     bankId = bankId,
@@ -679,6 +683,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     wrong = review.wrongQuestions(),
                     favorites = review.favoriteQuestions(),
                     favIds = favIds,
+                    bankNames = names,
                 )
             } else {
                 ManageUi(
@@ -686,6 +691,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     special = false,
                     questions = db.questionDao().page(bankId, Int.MAX_VALUE, 0),
                     favIds = favIds,
+                    bankNames = names,
                 )
             }
             _state.value = _state.value.copy(manage = manage)
@@ -694,6 +700,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun closeManage() {
         _state.value = _state.value.copy(manage = null)
+    }
+
+    /** 切换底部主页签时清空二级页面栈，避免二级页面挡住主页面切换。 */
+    fun closeSecondaryScreens() {
+        _state.value = _state.value.copy(
+            roundDetail = null,
+            questionDetail = null,
+            manage = null,
+        )
     }
 
     /** 普通库：移除题目。作答记录保留。 */
