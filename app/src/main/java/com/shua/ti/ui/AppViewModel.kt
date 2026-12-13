@@ -101,14 +101,20 @@ data class RoundDetailUi(
         get() = if (filterWrongOnly) rows.filterNot { it.correct } else rows
 }
 
-/** 管理页数据：普通库列题目，特殊库分错题与收藏两组。 */
+/** 特殊库的一行：错题与收藏取并集，同一题只出现一次。 */
+data class SpecialItem(
+    val question: Question,
+    val inWrong: Boolean,
+    val inFav: Boolean,
+    val bankName: String?,
+)
+
+/** 管理页数据：普通库列题目，特殊库列并集。 */
 data class ManageUi(
     val bankId: Long,
     val special: Boolean,
     val questions: List<Question> = emptyList(),
-    val wrong: List<Question> = emptyList(),
-    val favorites: List<Question> = emptyList(),
-    /** bankId → 题库名；特殊库的题来自各原题库，管理页要标明出处。 */
+    val specialItems: List<SpecialItem> = emptyList(),
     val bankNames: Map<Long, String> = emptyMap(),
 )
 
@@ -154,6 +160,8 @@ data class UiState(
     val specialBankId: Long? = null,
     /** 错题集题数（实时推导）。 */
     val wrongCount: Int = 0,
+    /** 错题与收藏去重后的合集题数。 */
+    val specialCount: Int = 0,
     val favCount: Int = 0,
     val favIds: Set<Long> = emptySet(),
     val menuBank: QuestionBank? = null,
@@ -232,10 +240,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 错题数依赖作答记录与移出记录，两者变化点后手动刷新。 */
+    /** 错题与合集题数依赖记录和移出状态，变化点后手动刷新。 */
     private suspend fun refreshCounts() {
         val wrong = review.wrongQuestions()
-        _state.value = _state.value.copy(wrongCount = wrong.size)
+        val special = review.specialRoundQuestions()
+        _state.value = _state.value.copy(
+            wrongCount = wrong.size,
+            specialCount = special.size,
+        )
     }
 
     private fun specialId(): Long? = _state.value.specialBankId
@@ -640,11 +652,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val names = db.questionBankDao().findAll()
                 .associate { it.bankId to it.sourceFileName }
             val manage = if (special) {
+                val merged = ReviewService.mergeSpecial(
+                    wrong = review.wrongQuestions(),
+                    favorites = review.favoriteQuestions(),
+                ).map { entry ->
+                    SpecialItem(
+                        question = entry.question,
+                        inWrong = entry.inWrong,
+                        inFav = entry.inFav,
+                        bankName = names[entry.question.bankId],
+                    )
+                }
                 ManageUi(
                     bankId = bankId,
                     special = true,
-                    wrong = review.wrongQuestions(),
-                    favorites = review.favoriteQuestions(),
+                    specialItems = merged,
                     bankNames = names,
                 )
             } else {

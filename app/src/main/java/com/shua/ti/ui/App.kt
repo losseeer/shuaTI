@@ -1209,48 +1209,36 @@ private fun ManageScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (manage.special) {
-                item(key = "wrong-header") {
+                item(key = "special-header") {
                     Text(
-                        "错题 ${manage.wrong.size}",
+                        "错题与收藏 ${manage.specialItems.size} 题",
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
-                if (manage.wrong.isEmpty()) {
-                    item(key = "wrong-empty") {
-                        Text("暂无错题", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (manage.specialItems.isEmpty()) {
+                    item(key = "special-empty") {
+                        Text("暂无错题与收藏", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
-                    items(manage.wrong, key = { "w-${it.questionId}" }) { q ->
+                    items(manage.specialItems, key = { it.question.questionId }) { item ->
                         ManageQuestionCard(
-                            q = q,
-                            origin = manage.bankNames[q.bankId],
+                            q = item.question,
+                            origin = item.bankName,
+                            badges = buildList {
+                                if (item.inWrong) add("错题")
+                                if (item.inFav) add("收藏")
+                            },
                         ) {
-                            TextButton(onClick = { onExclude(manage.bankId, q.questionId) }) {
-                                Text("移出错题集")
+                            if (item.inWrong) {
+                                TextButton(onClick = { onExclude(manage.bankId, item.question.questionId) }) {
+                                    Text("移出错题集")
+                                }
                             }
-                        }
-                    }
-                }
-                item(key = "fav-header") {
-                    Text(
-                        "收藏 ${manage.favorites.size}",
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
-                }
-                if (manage.favorites.isEmpty()) {
-                    item(key = "fav-empty") {
-                        Text("暂无收藏", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                } else {
-                    items(manage.favorites, key = { "f-${it.questionId}" }) { q ->
-                        ManageQuestionCard(
-                            q = q,
-                            origin = manage.bankNames[q.bankId],
-                        ) {
-                            TextButton(onClick = { onUnfavorite(q.questionId) }) {
-                                Text("取消收藏")
+                            if (item.inFav) {
+                                TextButton(onClick = { onUnfavorite(item.question.questionId) }) {
+                                    Text("取消收藏")
+                                }
                             }
                         }
                     }
@@ -1278,6 +1266,7 @@ private fun ManageScreen(
 private fun ManageQuestionCard(
     q: Question,
     origin: String?,
+    badges: List<String> = emptyList(),
     action: @Composable () -> Unit,
 ) {
     Card(
@@ -1304,6 +1293,14 @@ private fun ManageQuestionCard(
                     }
                 }
                 action()
+            }
+            if (badges.isNotEmpty()) {
+                Text(
+                    badges.joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(bottom = 2.dp),
+                )
             }
             Text(
                 q.stem,

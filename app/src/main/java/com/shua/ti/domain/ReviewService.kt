@@ -117,13 +117,8 @@ class ReviewService(
     }
 
     /** 特殊库取题：错题 + 收藏按题号去重；空列表表示无可刷。 */
-    suspend fun specialRoundQuestions(): List<Question> {
-        val seen = HashSet<Long>()
-        val list = ArrayList<Question>()
-        wrongQuestions().forEach { q -> if (seen.add(q.questionId)) list.add(q) }
-        favoriteQuestions().forEach { q -> if (seen.add(q.questionId)) list.add(q) }
-        return list
-    }
+    suspend fun specialRoundQuestions(): List<Question> =
+        mergeSpecial(wrongQuestions(), favoriteQuestions()).map { it.question }
 
     /** 每题最近一次作答结果（全局）。 */
     private suspend fun latestResults(): Map<Pair<Long, Long>, Boolean> {
@@ -144,4 +139,29 @@ class ReviewService(
 
     private suspend fun excludedIds(): Set<Pair<Long, Long>> =
         excludedQuestionDao.findAll().map { it.bankId to it.questionId }.toSet()
+
+    /** 错题与收藏的并集项：同一题只出现一次，两个标记可同时为 true。 */
+    data class SpecialEntry(
+        val question: Question,
+        val inWrong: Boolean,
+        val inFav: Boolean,
+    )
+
+    companion object {
+        /** 并集去重：错题与收藏重叠的题只保留一条，两个标记都置 true。 */
+        fun mergeSpecial(wrong: List<Question>, favorites: List<Question>): List<SpecialEntry> {
+            val wrongIds = wrong.map { it.questionId }.toSet()
+            val favIds = favorites.map { it.questionId }.toSet()
+            return (wrong + favorites)
+                .distinctBy { it.questionId }
+                .sortedBy { it.questionId }
+                .map { q ->
+                    SpecialEntry(
+                        question = q,
+                        inWrong = q.questionId in wrongIds,
+                        inFav = q.questionId in favIds,
+                    )
+                }
+        }
+    }
 }
