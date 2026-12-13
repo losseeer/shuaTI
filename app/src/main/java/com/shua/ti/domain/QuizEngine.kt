@@ -72,14 +72,14 @@ class QuizEngine(
         }
 
         val progress = progressDao.find(bankId)
-        val offset = ((progress?.nextRoundStart ?: 1) - 1).coerceAtLeast(0)
-        val remaining = count - offset
+        val startPosition = (progress?.nextRoundStart ?: 1).coerceAtLeast(1)
+        val remaining = questionDao.countFrom(bankId, startPosition)
         if (remaining <= 0) {
             return RoundStart.Failed(QuizErrorCode.EMPTY_BANK, "该题库已刷完")
         }
 
         val actual = minOf(requestedSize, remaining)
-        val questions = questionDao.page(bankId, actual, offset)
+        val questions = questionDao.pageFrom(bankId, startPosition, actual)
         val roundNo = (progress?.completedRounds ?: 0) + 1
         return RoundStart.Started(
             bankId = bankId,
@@ -153,7 +153,9 @@ class QuizEngine(
                 )
                 val previous = progressDao.find(bankId)
                 val currentStart = previous?.nextRoundStart ?: 1
-                val nextStart = if (advance) currentStart + questions.size else currentStart
+                // 按最后一题的 position + 1 推进，题目被移除留下空档时不会重复或跳过。
+                val lastPosition = questions.maxOfOrNull { it.position } ?: (currentStart - 1)
+                val nextStart = if (advance) maxOf(currentStart, lastPosition + 1) else currentStart
                 progressDao.upsert(
                     PracticeProgress(
                         bankId = bankId,

@@ -153,6 +153,7 @@ data class UiState(
     val history: List<RoundSummary> = emptyList(),
     val backups: List<BackupFile> = emptyList(),
     val toast: String? = null,
+    val toastSeq: Int = 0,
     val dialog: DialogUi? = null,
     val pendingExport: ExportResult.Success? = null,
     val backupAction: BackupFile? = null,
@@ -170,6 +171,8 @@ data class UiState(
     val manage: ManageUi? = null,
     /** 检查更新的状态；null 表示未触发。 */
     val update: UpdateUi? = null,
+    /** 自增信号：要求切到刷题页（重刷这轮时用）。 */
+    val openQuizRequest: Int = 0,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -206,6 +209,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         favoriteDao = db.favoriteDao(),
         excludedQuestionDao = db.excludedQuestionDao(),
     )
+
+    private var submitJob: Job? = null
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -328,7 +333,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun startSpecialRound(size: Int) {
         val bankId = specialId() ?: return
         viewModelScope.launch {
-            val all = review.specialRoundQuestions()
+            val rotateBy = db.practiceProgressDao().find(bankId)?.completedRounds ?: 0
+            val all = review.specialRoundQuestions(rotateBy)
             if (all.isEmpty()) {
                 toast("暂无错题与收藏")
                 return@launch
@@ -372,6 +378,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             roundKind = RoundKind.REPLAY,
                         ),
                         roundDetail = null,
+                        openQuizRequest = _state.value.openQuizRequest + 1,
                     )
                 }
                 is RoundStart.Failed -> toast(result.message)
@@ -412,7 +419,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun submit() {
         val round = _state.value.round ?: return
-        viewModelScope.launch {
+        if (submitJob?.isActive == true) return
+        submitJob = viewModelScope.launch {
             when (val result = engine.submit(
                 bankId = round.bankId,
                 roundNo = round.roundNo,
@@ -439,7 +447,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun confirmSubmit() {
         val round = _state.value.round ?: return
-        viewModelScope.launch {
+        if (submitJob?.isActive == true) return
+        submitJob = viewModelScope.launch {
             val result = engine.submit(
                 bankId = round.bankId,
                 roundNo = round.roundNo,
@@ -529,6 +538,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             engine.deleteBank(bankId)
+            refreshCounts()
             if (_state.value.manage?.bankId == bankId) {
                 _state.value = _state.value.copy(manage = null)
             }
@@ -569,16 +579,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 toast("错题与收藏题库不支持清空进度")
                 return@launch
             }
-            val added = review.clearProgress(bankId)
-            if (_state.value.activeBankId == bankId) {
-                _state.value = _state.value.copy(
-                    progress = null,
-                    history = emptyList(),
-                )
-            }
+            review.clearProgress(bankId)
+            val active = _state.value.activeBankId
+            val inFlight = _state.value.round?.bankId == bankId
+            _state.value = _state.value.copy(
+                round = if (inFlight) null else _state.value.round,
+                progress = if (active == bankId) null else _state.value.progress,
+            )
             refreshCounts()
-            toast("已清空进度")
-            loadHistory(bankId)
+            active?.let { loadHistory(it) }
+            toast(if (inFlight) "已清空进度，本轮作废" else "已清空进度")
         }
     }
 
@@ -645,7 +655,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /* ===== 管理 ===== */
 
+    private var manageLoadToken = 0
+
     fun openManage(bankId: Long) {
+        val token = ++manageLoadToken
         viewModelScope.launch {
             val bank = db.questionBankDao().findById(bankId) ?: return@launch
             val special = bank.isSpecial
@@ -677,6 +690,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     bankNames = names,
                 )
             }
+            if (token != manageLoadToken) return@launch
             _state.value = _state.value.copy(manage = manage)
         }
     }
@@ -704,20 +718,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 特殊库：把题移出错题集。 */
+    /** 特殊库：把题移出错题集（永久，之后不再参与推导）。 */
     fun excludeFromWrong(bankId: Long, questionId: Long) {
         viewModelScope.launch {
-            review.excludeFromWrong(bankId, questionId)
+            review.excludeFromWrong(questionId)
             refreshCounts()
             toast("已移出错题集")
             openManage(bankId)
         }
     }
 
-    /** 特殊库：取消收藏。 */
+    /** 特殊库：取消收藏（删除而非切换，连点幂等）。 */
     fun unfavorite(questionId: Long) {
         viewModelScope.launch {
-            review.toggleFavorite(questionId)
+            review.unfavorite(questionId)
             refreshCounts()
             toast("已取消收藏")
             _state.value.manage?.let { openManage(it.bankId) }
@@ -797,6 +811,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             when (val result = backup.restore(content)) {
                 is RestoreResult.Success -> {
+                    refreshCounts()
                     toast("备份已还原：${result.bankCount} 个题库、${result.questionCount} 题、${result.roundCount} 轮")
                 }
                 is RestoreResult.Failure -> {
@@ -1049,6 +1064,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun toast(message: String) {
-        _state.value = _state.value.copy(toast = message)
+        _state.value = _state.value.copy(toast = message, toastSeq = _state.value.toastSeq + 1)
     }
 }

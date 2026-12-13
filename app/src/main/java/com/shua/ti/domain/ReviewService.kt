@@ -44,8 +44,6 @@ class ReviewService(
         val excluded = excludedIds()
         val wrongIds = last.filterValues { !it }
             .keys.filter { it !in excluded }
-            .map { it.second }
-            .distinct()
         if (wrongIds.isEmpty()) return emptyList()
         return questionDao.findByIds(wrongIds).sortedBy { it.questionId }
     }
@@ -59,9 +57,9 @@ class ReviewService(
     }
 
     /** @return true 表示现在是已收藏状态。 */
-    suspend fun toggleFavorite(questionId: Long): Boolean {
+    suspend fun toggleFavorite(questionId: Long): Boolean = db.withTransaction {
         val existing = favoriteDao.findAllIds().contains(questionId)
-        return if (existing) {
+        if (existing) {
             favoriteDao.deleteByQuestion(questionId)
             false
         } else {
@@ -70,8 +68,14 @@ class ReviewService(
         }
     }
 
+    /** 取消收藏；重复调用不改变结果（幂等）。 */
+    suspend fun unfavorite(questionId: Long) {
+        favoriteDao.deleteByQuestion(questionId)
+    }
+
     /** 把题移出错题集：此后推导不再把它算作错题，即使将来再答错。 */
-    suspend fun excludeFromWrong(bankId: Long, questionId: Long) {
+    suspend fun excludeFromWrong(questionId: Long) {
+        val bankId = questionDao.findByIds(listOf(questionId)).firstOrNull()?.bankId ?: return
         excludedQuestionDao.insert(
             ExcludedQuestion(bankId = bankId, questionId = questionId, createdAt = clock()),
         )
@@ -81,13 +85,13 @@ class ReviewService(
     suspend fun clearProgress(bankId: Long): Int {
         return db.withTransaction {
             val last = latestResultsForBank(bankId)
-            val excluded = excludedQuestionDao.findAll()
-                .filter { it.bankId == bankId }
-                .map { it.questionId }
-                .toSet()
+            val excluded = excludedQuestionDao.findAll().map { it.questionId }.toSet()
             val existingFavs = favoriteDao.findAllIds().toSet()
-            val toFavor = last.filterValues { !it }
+            val candidates = last.filterValues { !it }
                 .keys.filter { it !in excluded && it !in existingFavs }
+            // 已移除的题仍在记录里，直接插收藏会违反外键，先按当前题目过滤。
+            val existingIds = questionDao.findByIds(candidates).map { it.questionId }.toSet()
+            val toFavor = candidates.filter { it in existingIds }
             toFavor.forEach { qid ->
                 favoriteDao.insert(Favorite(questionId = qid, createdAt = clock()))
             }
@@ -117,17 +121,16 @@ class ReviewService(
     }
 
     /** 特殊库取题：错题 + 收藏按题号去重；空列表表示无可刷。 */
-    suspend fun specialRoundQuestions(): List<Question> =
-        mergeSpecial(wrongQuestions(), favoriteQuestions()).map { it.question }
-
-    /** 每题最近一次作答结果（全局）。 */
-    private suspend fun latestResults(): Map<Pair<Long, Long>, Boolean> {
-        val last = HashMap<Pair<Long, Long>, Boolean>()
-        answerRecordDao.findAll()
-            .sortedWith(compareBy({ it.bankId }, { it.questionId }, { it.answeredAt }, { it.roundNo }))
-            .forEach { last[it.bankId to it.questionId] = it.isCorrect }
-        return last
+    suspend fun specialRoundQuestions(rotateBy: Int = 0): List<Question> {
+        val all = mergeSpecial(wrongQuestions(), favoriteQuestions()).map { it.question }
+        if (all.isEmpty() || rotateBy <= 0) return all
+        val offset = rotateBy % all.size
+        return all.drop(offset) + all.take(offset)
     }
+
+    /** 每题最近一次作答结果；按 questionId 跨库归并（同题在特殊库与源库各有一条记录）。 */
+    private suspend fun latestResults(): Map<Long, Boolean> =
+        latestResultByQuestion(answerRecordDao.findAll())
 
     private suspend fun latestResultsForBank(bankId: Long): Map<Long, Boolean> {
         val last = HashMap<Long, Boolean>()
@@ -137,8 +140,9 @@ class ReviewService(
         return last
     }
 
-    private suspend fun excludedIds(): Set<Pair<Long, Long>> =
-        excludedQuestionDao.findAll().map { it.bankId to it.questionId }.toSet()
+    /** 手工移出的题按 questionId 排除；存量行的 bank_id 可能是特殊库，不参与比对。 */
+    private suspend fun excludedIds(): Set<Long> =
+        excludedQuestionDao.findAll().map { it.questionId }.toSet()
 
     /** 错题与收藏的并集项：同一题只出现一次，两个标记可同时为 true。 */
     data class SpecialEntry(
@@ -148,6 +152,18 @@ class ReviewService(
     )
 
     companion object {
+        /**
+         * 每道题最近一次作答结果：按 questionId 跨库归并。
+         * 同一题可能在源库与特殊库各有一条记录，必须取全局最近一次。
+         */
+        fun latestResultByQuestion(records: List<AnswerRecord>): Map<Long, Boolean> {
+            val last = HashMap<Long, Boolean>()
+            records
+                .sortedWith(compareBy({ it.questionId }, { it.answeredAt }, { it.roundNo }))
+                .forEach { last[it.questionId] = it.isCorrect }
+            return last
+        }
+
         /** 并集去重：错题与收藏重叠的题只保留一条，两个标记都置 true。 */
         fun mergeSpecial(wrong: List<Question>, favorites: List<Question>): List<SpecialEntry> {
             val wrongIds = wrong.map { it.questionId }.toSet()

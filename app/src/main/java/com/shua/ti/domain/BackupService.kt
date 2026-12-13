@@ -77,6 +77,7 @@ class BackupService(
             val records = answerRecordDao.findAllByBank(bank.bankId)
             val idToPosition = questions.associate { it.questionId to it.position }
             val favorites = questions.filter { it.questionId in favoriteIds }.map { it.position }
+            // position 是库内序号，必须限定本库，否则两个库的同号题会串。
             val exclusions = allExclusions
                 .filter { it.bankId == bank.bankId }
                 .mapNotNull { ex -> idToPosition[ex.questionId] }
@@ -104,13 +105,16 @@ class BackupService(
                         updatedAt = it.updatedAt,
                     )
                 },
-                records = records.map { r ->
+                // 题目被移除后记录仍在，导出时跳过，否则还原会因 position 缺失整份失败。
+                records = records.mapNotNull { r ->
+                    val position = idToPosition[r.questionId] ?: return@mapNotNull null
                     BackupRecord(
                         roundNo = r.roundNo,
-                        position = idToPosition[r.questionId] ?: 0,
+                        position = position,
                         chosenOption = r.chosenOption,
                         isCorrect = r.isCorrect,
                         answeredAt = r.answeredAt,
+                        roundKind = r.roundKind,
                     )
                 },
                 favorites = favorites,
@@ -204,6 +208,7 @@ class BackupService(
                                     chosenOption = r.chosenOption,
                                     isCorrect = r.isCorrect,
                                     answeredAt = r.answeredAt,
+                                    roundKind = r.roundKind,
                                 )
                             },
                         )

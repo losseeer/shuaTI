@@ -78,10 +78,15 @@ fun App(
     var showBackup by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
 
-    LaunchedEffect(state.toast) {
+    LaunchedEffect(state.toastSeq) {
         val message = state.toast ?: return@LaunchedEffect
         snackbar.showSnackbar(message)
         vm.clearToast()
+    }
+
+    // 重刷这轮后切到刷题页，否则用户会停在进度页看不到新轮次。
+    LaunchedEffect(state.openQuizRequest) {
+        if (state.openQuizRequest > 0) tab = 1
     }
 
     // 从微信 / QQ「用其他应用打开」或分享进来的题库文件，直接走导入。
@@ -198,6 +203,7 @@ fun App(
                         isSpecial = state.activeBankId != null && state.activeBankId == state.specialBankId,
                         wrongCount = state.wrongCount,
                         favCount = state.favCount,
+                        specialCount = state.specialCount,
                         favIds = state.favIds,
                         onStart = vm::startRound,
                         onPick = vm::pick,
@@ -514,6 +520,7 @@ private fun QuizScreen(
     isSpecial: Boolean,
     wrongCount: Int,
     favCount: Int,
+    specialCount: Int,
     favIds: Set<Long>,
     onStart: (Int) -> Unit,
     onPick: (Long, String) -> Unit,
@@ -551,7 +558,7 @@ private fun QuizScreen(
                             )
                         }
                         Spacer(Modifier.height(8.dp))
-                        RoundSizeRow(enabled = wrongCount + favCount > 0, onStart = onStart)
+                        RoundSizeRow(enabled = specialCount > 0, onStart = onStart)
                     }
                 }
                 return@Column

@@ -28,6 +28,8 @@ data class BackupRecord(
     @SerialName("chosen_option") val chosenOption: String,
     @SerialName("is_correct") val isCorrect: Boolean,
     @SerialName("answered_at") val answeredAt: Long,
+    /** 缺省 NORMAL；旧备份没有该字段，还原后按顺序轮处理。 */
+    @SerialName("round_kind") val roundKind: String = "NORMAL",
 )
 
 @Serializable
